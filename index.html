@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air Quality Monitor</title>
+<style>
+:root{
+  --bg:#f6f5f1; --card:#ffffff; --text:#1f1f1d; --muted:#6b6a65; --border:#e3e1d8;
+  --good:#2f7d32; --good-bg:#e6f2e6; --mod:#9a6200; --mod-bg:#fbefd5;
+  --poor:#b3261e; --poor-bg:#fbe3e1; --off:#6b6a65; --off-bg:#ecebe5; --line:#378add;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#161614; --card:#222220; --text:#efede6; --muted:#a3a198; --border:#34332f;
+    --good:#7fd283; --good-bg:#1f3a21; --mod:#f0b95a; --mod-bg:#40300f;
+    --poor:#f28b82; --poor-bg:#4a1f1c; --off:#a3a198; --off-bg:#2c2b28; --line:#6aaee8;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:22px;font-weight:500;margin:0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);border:1px solid var(--border);background:var(--card);border-radius:999px;padding:4px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--off)}
+.pill.live .dot{background:var(--good)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px}
+.hero[data-level="good"]{background:var(--good-bg);border-color:var(--good)}
+.hero[data-level="moderate"]{background:var(--mod-bg);border-color:var(--mod)}
+.hero[data-level="poor"]{background:var(--poor-bg);border-color:var(--poor)}
+.hero[data-level="none"]{background:var(--off-bg)}
+.label{font-size:13px;color:var(--muted);margin:0}
+.status{font-size:40px;font-weight:500;margin:2px 0 0;line-height:1.1}
+.hero[data-level="good"] .status{color:var(--good)}
+.hero[data-level="moderate"] .status{color:var(--mod)}
+.hero[data-level="poor"] .status{color:var(--poor)}
+.hero[data-level="none"] .status{color:var(--off)}
+.reading{text-align:right}
+.reading .big{font-size:32px;font-weight:500;margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+.stat .num{font-size:22px;font-weight:500;margin:2px 0 0}
+.chart-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.chart-head h2{font-size:16px;font-weight:500;margin:0}
+.ranges button{font:inherit;font-size:13px;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:8px;padding:3px 10px;cursor:pointer}
+.ranges button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+svg{width:100%;height:auto;display:block}
+.grid{stroke:var(--border);stroke-width:1}
+.axis{fill:var(--muted);font-size:11px}
+.series{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.area{fill:var(--line);opacity:.12}
+.pt{fill:var(--line)}
+.warn{stroke:var(--mod);stroke-width:1;stroke-dasharray:4 4}
+.danger{stroke:var(--poor);stroke-width:1;stroke-dasharray:4 4}
+.err{display:none;margin:12px 0;padding:12px 14px;border:1px solid var(--poor);background:var(--poor-bg);color:var(--poor);border-radius:12px;font-size:14px}
+footer{margin-top:16px;font-size:12px;color:var(--muted)}
+@media (max-width:560px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .status{font-size:34px}
+  .reading{text-align:left}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Air Quality Monitor</h1>
+    <span class="pill" id="live"><span class="dot"></span><span id="liveText">Loading</span></span>
+  </header>
+
+  <div class="err" id="err"></div>
+
+  <section class="card hero" id="hero" data-level="none">
+    <div>
+      <p class="label">Air quality right now</p>
+      <p class="status" id="status">--</p>
+      <p class="label" id="updated">Waiting for data</p>
+    </div>
+    <div class="reading">
+      <p class="label">Gas sensor reading</p>
+      <p class="big" id="current">--</p>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="card stat"><p class="label">Lowest</p><p class="num" id="sMin">--</p></div>
+    <div class="card stat"><p class="label">Average</p><p class="num" id="sAvg">--</p></div>
+    <div class="card stat"><p class="label">Highest</p><p class="num" id="sMax">--</p></div>
+    <div class="card stat"><p class="label">Readings shown</p><p class="num" id="sCount">--</p></div>
+  </section>
+
+  <section class="card">
+    <div class="chart-head">
+      <h2>Gas level over time</h2>
+      <div class="ranges" id="ranges">
+        <button data-n="30">30</button>
+        <button data-n="60" aria-pressed="true">60</button>
+        <button data-n="120">120</button>
+        <button data-n="300">300</button>
+      </div>
+    </div>
+    <svg id="chart" viewBox="0 0 640 260" role="img" aria-label="Line chart of gas level readings over time"></svg>
+  </section>
+
+  <footer id="foot">Data from ThingSpeak. Refreshes automatically.</footer>
+</div>
+
+<script>
+const CONFIG = {
+  CHANNEL_ID: "3615953",
+  READ_API_KEY: "",          // leave empty if the channel is public
+  WARN_LEVEL: 400,           // same values as in the Arduino sketch
+  DANGER_LEVEL: 600,
+  REFRESH_SECONDS: 20,
+  OFFLINE_AFTER_SECONDS: 120
+};
+
+let count = 60;
+const $ = id => document.getElementById(id);
+
+function levelOf(v, code){
+  if (Number.isFinite(code)) return code <= 0 ? 0 : code === 1 ? 1 : 2;
+  return v < CONFIG.WARN_LEVEL ? 0 : v < CONFIG.DANGER_LEVEL ? 1 : 2;
+}
+const NAMES = ["Good", "Moderate", "Poor"];
+const KEYS = ["good", "moderate", "poor"];
+
+function ago(sec){
+  if (sec < 60) return Math.max(0, Math.round(sec)) + " seconds ago";
+  if (sec < 3600) return Math.round(sec / 60) + " minutes ago";
+  return Math.round(sec / 3600) + " hours ago";
+}
+function hhmm(d){ return d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}); }
+function nice(n){
+  const p = Math.pow(10, Math.floor(Math.log10(n)));
+  const f = n / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+
+function showError(msg){
+  const e = $("err");
+  e.textContent = msg;
+  e.style.display = msg ? "block" : "none";
+}
+
+async function load(){
+  let url = "https://api.thingspeak.com/channels/" + CONFIG.CHANNEL_ID + "/feeds.json?results=" + count;
+  if (CONFIG.READ_API_KEY) url += "&api_key=" + encodeURIComponent(CONFIG.READ_API_KEY);
+  try{
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const pts = (data.feeds || [])
+      .map(f => ({ t: new Date(f.created_at), v: parseFloat(f.field1), c: parseFloat(f.field2) }))
+      .filter(p => Number.isFinite(p.v));
+    showError("");
+    render(pts);
+  }catch(err){
+    showError("Could not load data. If your ThingSpeak channel is private, make it public (Sharing tab) or put your Read API Key in the settings at the top of this file's script.");
+    $("liveText").textContent = "No connection";
+    $("live").classList.remove("live");
+  }
+}
+
+function render(pts){
+  if (!pts.length){
+    $("status").textContent = "No data yet";
+    $("updated").textContent = "Nothing has been uploaded to the channel yet.";
+    $("hero").dataset.level = "none";
+    $("liveText").textContent = "Waiting";
+    $("live").classList.remove("live");
+    drawChart([]);
+    return;
+  }
+  const last = pts[pts.length - 1];
+  const lvl = levelOf(last.v, last.c);
+  const age = (Date.now() - last.t.getTime()) / 1000;
+  const offline = age > CONFIG.OFFLINE_AFTER_SECONDS;
+
+  $("hero").dataset.level = KEYS[lvl];
+  $("status").textContent = NAMES[lvl];
+  $("current").textContent = Math.round(last.v);
+  $("updated").textContent = (offline ? "Last reading " : "Updated ") + ago(age);
+  $("liveText").textContent = offline ? "Sensor offline" : "Live";
+  $("live").classList.toggle("live", !offline);
+
+  const vs = pts.map(p => p.v);
+  const sum = vs.reduce((a, b) => a + b, 0);
+  $("sMin").textContent = Math.round(Math.min(...vs));
+  $("sAvg").textContent = Math.round(sum / vs.length);
+  $("sMax").textContent = Math.round(Math.max(...vs));
+  $("sCount").textContent = vs.length;
+
+  drawChart(pts);
+}
+
+function drawChart(pts){
+  const svg = $("chart");
+  if (!pts.length){ svg.innerHTML = ""; return; }
+  const W = 640, H = 260, L = 44, R = 12, T = 12, B = 28;
+  const vs = pts.map(p => p.v);
+  const step = nice(Math.max(Math.max(...vs) * 1.15, 10) / 4);
+  const ymax = step * 4;
+  const t0 = pts[0].t.getTime();
+  const t1 = pts[pts.length - 1].t.getTime();
+  const span = Math.max(t1 - t0, 1);
+  const x = t => pts.length === 1 ? (L + W - R) / 2 : L + (t.getTime() - t0) / span * (W - L - R);
+  const y = v => T + (1 - v / ymax) * (H - T - B);
+
+  let s = "";
+  for (let i = 0; i <= 4; i++){
+    const v = step * i, yy = y(v);
+    s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/>';
+    s += '<text class="axis" x="' + (L - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + Math.round(v) + '</text>';
+  }
+  if (CONFIG.WARN_LEVEL <= ymax){
+    const yy = y(CONFIG.WARN_LEVEL);
+    s += '<line class="warn" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/>';
+    s += '<text class="axis" x="' + (L + 4) + '" y="' + (yy - 4) + '">Moderate</text>';
+  }
+  if (CONFIG.DANGER_LEVEL <= ymax){
+    const yy = y(CONFIG.DANGER_LEVEL);
+    s += '<line class="danger" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/>';
+    s += '<text class="axis" x="' + (L + 4) + '" y="' + (yy - 4) + '">Poor</text>';
+  }
+
+  const xy = pts.map(p => x(p.t).toFixed(1) + "," + y(p.v).toFixed(1));
+  if (pts.length > 1){
+    const base = y(0).toFixed(1);
+    s += '<polygon class="area" points="' + x(pts[0].t).toFixed(1) + ',' + base + ' ' + xy.join(" ") + ' ' + x(pts[pts.length - 1].t).toFixed(1) + ',' + base + '"/>';
+    s += '<polyline class="series" points="' + xy.join(" ") + '"/>';
+  }
+  if (pts.length <= 120){
+    pts.forEach(p => {
+      s += '<circle class="pt" cx="' + x(p.t).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3"><title>' + Math.round(p.v) + " at " + hhmm(p.t) + '</title></circle>';
+    });
+  }
+  const lp = pts[pts.length - 1];
+  s += '<circle class="pt" cx="' + x(lp.t).toFixed(1) + '" cy="' + y(lp.v).toFixed(1) + '" r="5"/>';
+
+  const marks = pts.length > 1 ? [0, 0.5, 1] : [0.5];
+  marks.forEach((f, i) => {
+    const d = new Date(t0 + span * f);
+    const anchor = marks.length === 1 ? "middle" : (i === 0 ? "start" : i === marks.length - 1 ? "end" : "middle");
+    const xx = marks.length === 1 ? x(lp.t) : L + f * (W - L - R);
+    s += '<text class="axis" x="' + xx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + hhmm(d) + '</text>';
+  });
+  svg.innerHTML = s;
+}
+
+$("ranges").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  count = parseInt(b.dataset.n, 10);
+  document.querySelectorAll("#ranges button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  load();
+});
+
+load();
+setInterval(load, CONFIG.REFRESH_SECONDS * 1000);
+</script>
+</body>
+</html>
